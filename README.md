@@ -2,6 +2,8 @@
 
 Type with ten keys. Your fingers stay on the home row, each key stands for its whole column, and a language model running on your Mac works out which words you meant.
 
+<img src="docs/demo.gif" width="500" alt="Typing a sentence with ten keys">
+
 ```
 ghd ajkdk gflsh fls jjj;s lfdf ghd laah dlg
 ↓
