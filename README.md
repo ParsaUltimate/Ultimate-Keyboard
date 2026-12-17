@@ -13,7 +13,7 @@ It is for English text, on a Mac with Apple silicon and macOS 14 or later: see [
 ## How to type
 
 - **Double-tap the right Option key** to switch the keyboard on or off. An **N** shows in the menu bar while it is on; when it is off, your keyboard works as normal.
-- Type each letter with the home-row key under its column: `t`, `g` and `b` are all typed with `g`, and `e`, `d` and `c` with `d`.
+- Type each letter with the home-row key under its column.
 
   | Key | a | s | d | f | g | h | j | k | l | ; |
   |---|---|---|---|---|---|---|---|---|---|---|
