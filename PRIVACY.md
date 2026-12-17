@@ -2,6 +2,14 @@
 
 Nothing you type leaves your Mac. Naimer Keyboard has no account, sends no usage statistics and has no server of its own. This page lists everything this version reads, keeps and downloads, and how to check that yourself.
 
+## In short
+
+- **Read while it is on, kept in memory only:** the keys you type, the text around the cursor, and up to about 1,500 characters of text shown above it in the same window; in a terminal app ([What it reads](#what-it-reads) names them), only the keys. `naimer-keyboard screen-text off` stops it reading the text above.
+- **Kept on your Mac, as plain text that any program you run can read:** the lines you finish with Return, which it learns your writing from, and how often you slip on each key. Never a line with six or more digits, nor one from a private window of Firefox or Chrome, and a one-word line only from a search or an address bar, a chat or an e-mail. `naimer-keyboard learning off` stops it, `naimer-keyboard learning delete` deletes them.
+- **Never read or learned:** password fields, the lock screen, macOS's password windows, the password managers, authenticators and wallets named in [What it reads](#what-it-reads), and the passwords a terminal on this Mac asks for (sudo, ssh, git, passwd): there your keys pass through untouched.
+- **Switch the keyboard off** for a password that another machine asks for through ssh (its sudo, for example), before typing a password or a wallet's recovery words anywhere they are not hidden, and in private windows of any browser other than Firefox and Google Chrome (such as Safari, Edge, Brave, Arc, Vivaldi, Opera, Chromium, Chrome's Beta, Dev and Canary, or Firefox's forks), whose lines are learned.
+- **Network:** only GitHub (`github.com` and its download server `release-assets.githubusercontent.com`: the update check, the release files and uv) and, at install and when an update needs them, Python from Astral's `releases.astral.sh` (from GitHub when that does not answer) and the Python packages from `pypi.org` and `files.pythonhosted.org`.
+
 ## What it reads
 
 While the keyboard is **on**, the app reads these through macOS's Accessibility permission and hands them to the decoder, a Python process the app starts on the same Mac. They are kept in memory only and never written to disk, except what is described under [What it keeps](#what-it-keeps).

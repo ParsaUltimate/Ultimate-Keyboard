@@ -1,0 +1,11 @@
+# Problems
+
+- **Nothing happens when I type:** check `naimer-keyboard status`: the keyboard must be on and Accessibility allowed. The keyboard layout selected in macOS (its input menu) must be U.S. or ABC: with AZERTY, QWERTZ or another layout whose letters are elsewhere, it lets keys through (`naimer-keyboard status` shows the layout your fingers type on, not this one). macOS hides the keys from it in password fields and wherever Secure Keyboard Entry is on (a terminal setting).
+- **The first words are slow:** the model is still loading.
+- **Programs that take single keys as commands** look like typing to it: in a terminal (vim, less, top), on web pages (YouTube, GitHub), in games, a remote desktop or a virtual machine. Switch the keyboard off for them.
+- **Programs that type for you** (a text expander, dictation that types its words, a password manager's auto-type) are read like your own keys, so their text can come out changed. Have them paste instead, or switch the keyboard off for them.
+- **After macOS Dictation** has put text in a field, click there once before you go on typing: the keyboard does not see dictated text, so a correction of an earlier word could land in it.
+- **A correction misses:** apps that change your text while you type (Word's AutoCorrect and Excel's AutoComplete, emoji codes, Markdown in Slack, Notion or Discord) can make a later correction miss. In Thunderbird the keyboard works in the compose window of an English Thunderbird only.
+- **A banner says "Naimer Keyboard is off: its model did not load":** switch it on again; if it comes back, run `./install.sh` from the clone again, which checks it and says what to do.
+- **"Naimer Keyboard is off: it no longer has the Accessibility permission":** turn Naimer Keyboard on again in System Settings > Privacy & Security > Accessibility (or Device Control and Data Access), then double-tap the right Option key.
+- **Reporting a problem:** open an issue in this repository. `naimer-keyboard logs` shows the logs: `app.log` holds counts, timings and release names, never text you typed; `update.log` the updater's messages, which in an error name paths of the keyboard's own files, with your account's name in them; `app-errors.log`, shown when it is not empty, holds error output from macOS and Swift, after a crash for example, so look it over before sending it to anyone.
