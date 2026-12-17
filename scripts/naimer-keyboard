@@ -1,0 +1,156 @@
+#!/bin/bash
+# naimer-keyboard: switch Naimer Keyboard on and off, update it, and see or delete what it keeps.
+set -euo pipefail
+# the folder this script is in, through every link to it (~/.local/bin/naimer-keyboard, and any link a person makes to that)
+self=$0
+while [[ -L $self ]]; do
+    link=$(readlink "$self")
+    if [[ $link == /* ]]; then self=$link; else self=$(dirname "$self")/$link; fi
+done
+source "$(cd "$(dirname "$self")" && pwd)/common.sh"
+
+usage() {
+    cat <<USAGE
+naimer-keyboard status                   on or off, version, permission, layout, learning, updates, text on screen
+naimer-keyboard on | off                 switch the keyboard on or off (or double-tap the right Option key)
+naimer-keyboard update                   install the newest release now (the keyboard goes off and on again by itself)
+naimer-keyboard updates on | off         install new releases by itself (on by default)
+naimer-keyboard learning show            what it learned from your typing: how many lines, the newest ones, where the slip rates are
+naimer-keyboard learning on | off        learn from your typing, or stop it and use nothing kept (on by default)
+naimer-keyboard learning delete          delete everything it learned from your typing
+naimer-keyboard screen-text on | off     read, or stop reading, the text shown above the box you type in (on by default)
+naimer-keyboard layout qwerty | norman   the layout your fingers type on (QWERTY by default)
+naimer-keyboard logs                     where the logs are, and their newest lines
+naimer-keyboard quit                     quit it until your next login and free the memory its model uses
+naimer-keyboard uninstall                remove the keyboard and everything it kept
+USAGE
+}
+
+defaults_bool() { defaults read "$BUNDLE_ID" "$1" 2>/dev/null || echo unset; }
+
+case "${1:-status}" in
+    status)
+        # nothing is asked of an app that is not running: any question but --quit would start it
+        if [[ ! -x $EXE ]]; then
+            say "Keyboard: the app is missing ($APP); run install.sh again to put it back"
+            perm="unknown"
+        elif ! app_running; then
+            say "Keyboard: not running (it starts at login; $(naimer_cmd) on starts it now)"
+            perm="unknown while the app is not running"
+        else
+            say "Keyboard: $(app_status)"
+            perm=$("$EXE" --permission 2>/dev/null || echo unknown)
+            [[ $perm == trusted ]] && perm=allowed
+            [[ $perm == "not trusted" ]] && perm="not allowed: turn on Naimer Keyboard in System Settings > Privacy & Security > Accessibility"
+        fi
+        say "Version: $(basename "$(readlink "$SUPPORT/rt/current" 2>/dev/null || echo none)")"
+        say "Accessibility: $perm"
+        say "Layout: $(cat "$SUPPORT/layout" 2>/dev/null || echo qwerty)"
+        n=0
+        if [[ -f $SUPPORT/typed.jsonl ]]; then n=$(wc -l < "$SUPPORT/typed.jsonl" | tr -d ' '); fi
+        if [[ -f $SUPPORT/learning-off ]]; then say "Learning: off ($n lines kept)"; else say "Learning: on ($n lines kept)"; fi
+        if [[ -f $SUPPORT/updates-off ]]; then say "Updates: off"; else say "Updates: on, looked for about once a day"; fi
+        if [[ -s $SUPPORT/bad-release ]]; then
+            read -r bad why < "$SUPPORT/bad-release" || true
+            say "Last update: $bad was not installed, $why; a newer release will be, and $(naimer_cmd) update tries it again"
+        fi
+        if [[ $(defaults_bool readAbove) == 0 ]]; then say "Text above the box: not read"; else say "Text above the box: read"; fi ;;
+    on)
+        # without the Accessibility permission the app stays off and answers "off". With no copy running, --on starts
+        # one, and may answer "on" for a start still under way: that start must then show in the app's log
+        running=0
+        if app_running; then running=1; fi
+        starts=$(app_starts)
+        answer=$("$EXE" --on) || exit 1
+        if [[ $answer == on ]]; then
+            (( running )) || started_since "$starts" || die "The app did not start; $(naimer_cmd) logs shows its last events"
+            say on; exit 0
+        fi
+        if [[ $("$EXE" --permission 2>/dev/null) != trusted ]]; then
+            die "The keyboard cannot switch on without the Accessibility permission: in System Settings > Privacy & Security > Accessibility, turn on Naimer Keyboard, then run $(naimer_cmd) on again"
+        fi
+        die "The keyboard did not switch on; $(naimer_cmd) logs shows the app's last events" ;;
+    off) if app_running; then "$EXE" --off; else say off; fi ;;
+    update)
+        has_gui_session || die "$CMD update needs you logged in on this Mac's screen, where the keyboard runs; nothing was changed (with updates on, once you are logged in on this Mac's screen the update job looks again within a day and puts a new release in place by itself)"
+        # the keyboard switched off for the update, and on again after it if it was on
+        was=$(app_status)
+        inode=$(stat -f %i "$APP/Contents/MacOS/$APP_NAME" 2>/dev/null || echo none)
+        starts=$(app_starts)
+        if [[ $was == on ]]; then "$EXE" --off >/dev/null 2>&1 || true; fi
+        rc=0
+        NOW=1 /bin/bash "$SUPPORT/rt/current/scripts/update.sh" || rc=$?
+        if [[ $was == on ]]; then on_again "$inode" "$starts"; fi
+        exit "$rc" ;;
+    updates)
+        case "${2:-}" in
+            on) rm -f "$SUPPORT/updates-off"; write_update_agent; load_agent "$UPDATE_AGENT"
+                say "Updates are on: the keyboard looks for a new release about once a day and installs it by itself" ;;
+            off) touch "$SUPPORT/updates-off"; unload_agent "$UPDATE_AGENT"
+                 say "Updates are off: nothing is checked or downloaded until: $(naimer_cmd) updates on (or $(naimer_cmd) update)" ;;
+            *) usage; exit 2 ;;
+        esac ;;
+    learning)
+        case "${2:-}" in
+            on) rm -f "$SUPPORT/learning-off"; restart_app
+                say "Learning is on: the lines you finish and your slip rates are kept on this Mac, and the keyboard adapts to them" ;;
+            off) touch "$SUPPORT/learning-off"; restart_app
+                 say "Learning is off: nothing is kept or used. What was kept before stays until: $(naimer_cmd) learning delete" ;;
+            delete) delete_learning ;;
+            show)
+                f="$SUPPORT/typed.jsonl"
+                if [[ -f $SUPPORT/learning-off ]]; then say "Learning is off."; else say "Learning is on."; fi
+                if [[ -s $SUPPORT/slips.json ]]; then
+                    say "Your slip rates: about 90 pairs of counts, in $SUPPORT/slips.json"
+                fi
+                if [[ ! -s $f ]]; then say "No lines are kept ($f does not exist yet)."; exit 0; fi
+                say "Kept: $(wc -l < "$f" | tr -d ' ') lines, $(du -h "$f" | cut -f1 | tr -d ' '), in $f"
+                say "The newest:"
+                tail -n 5 "$f" | "$PY" -I -c 'import json, sys
+for line in sys.stdin:
+    try:
+        print("  " + json.loads(line).get("text", ""))
+    except ValueError:
+        pass' ;;
+            *) usage; exit 2 ;;
+        esac ;;
+    screen-text)
+        case "${2:-}" in
+            on) defaults write "$BUNDLE_ID" readAbove -bool true; restart_app; say "The text shown above the box you type in is read again" ;;
+            off) defaults write "$BUNDLE_ID" readAbove -bool false; restart_app
+                 say "The text shown above the box you type in is no longer read (the text before the cursor still is)" ;;
+            *) usage; exit 2 ;;
+        esac ;;
+    layout)
+        case "${2:-}" in
+            qwerty|norman) printf '%s\n' "$2" > "$SUPPORT/layout"
+                           defaults write "$BUNDLE_ID" layout "$2"
+                           restart_app; say "Layout: $2" ;;
+            *) usage; exit 2 ;;
+        esac ;;
+    logs)
+        say "Logs: $LOGS"
+        for f in "$LOGS"/app.log "$LOGS"/update.log; do
+            [[ -f $f ]] || continue
+            say "== $(basename "$f")"
+            tail -n 5 "$f"
+        done
+        # app-errors.log, launchd's StandardErrorPath for the app: error output from macOS and Swift, after a crash for example
+        if [[ -s $LOGS/app-errors.log ]]; then
+            say "== app-errors.log: error output from macOS and Swift, after a crash for example; look it over before sending it to anyone"
+            tail -n 5 "$LOGS/app-errors.log"
+        fi ;;
+    quit)
+        # the app exits as it does for any quit (status 0), which its LaunchAgent does not restart: it starts again at
+        # the next login, or with naimer-keyboard on
+        ENDED=""
+        if app_running; then stop_app || die "The app did not quit; $(naimer_cmd) logs shows its last events"; fi
+        if [[ -n $ENDED ]]; then
+            say "The app did not quit by itself, so it was ended; macOS may start it again within seconds (switched off): $(naimer_cmd) quit once more stops it"
+        else
+            say "The keyboard is quit until your next login, and the memory its model used is free ($(naimer_cmd) on starts it again)"
+        fi ;;
+    uninstall) exec /bin/bash "$SUPPORT/rt/current/scripts/uninstall.sh" ;;
+    -h|--help|help) usage ;;
+    *) usage; exit 2 ;;
+esac
