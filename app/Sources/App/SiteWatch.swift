@@ -1,4 +1,4 @@
-// Which page a browser shows (its host only). Not started in this build: nothing in it runs.
+// Which page a browser shows (its host only). Naimer Keyboard never starts it: nothing in it runs.
 import Foundation
 
 final class SiteWatch {

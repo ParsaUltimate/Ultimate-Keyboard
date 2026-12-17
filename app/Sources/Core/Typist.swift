@@ -158,8 +158,14 @@ final class Typist {
     private var stretchOf: [Int: Int] = [:]
     private var stretchFirst: [Int: Int] = [:]
     private var reached: Set<Int> = []
-    private var deletedPlaces: Set<Int> = []
+    private var deletedPlaces: [Int: Deleted] = [:]
     private var toHold: Set<WordID> = []
+    private struct Deleted { var shown: [Character]; var keys: [Character]; var stretch: Int; var chosen: Bool }
+    private var delStretch = 0
+    private var deleting = false
+    private var delStretchFirst: [Int: Int] = [:]
+    private var takenBack: [WordID: (place: Int, shown: [Character])] = [:]
+    private var against: [(place: Int, keys: [Character], text: [Character])] = []
     private var keysIn = 0
     private var emptiedAt = -2
     private var readFrom: [Int: Int] = [:]
@@ -784,8 +790,12 @@ final class Typist {
         learnShown = [:]
         pins = [:]
         learnDeleted = [:]
-        deletedPlaces = []
+        deletedPlaces = [:]
+        delStretchFirst = [:]
+        deleting = false
         toHold = []
+        takenBack = [:]
+        against = []
         settledIDs = []
         onTheWay = [:]
         fixShown = [:]
@@ -878,7 +888,8 @@ final class Typist {
             onCount?("run-ended-long")
             endRun()
         }
-        if typed.isEmpty && keysIn != emptiedAt + 1 { deletedPlaces = [] }
+        if typed.isEmpty && keysIn != emptiedAt + 1 { deletedPlaces = [:]; delStretchFirst = [:]; against = [] }
+        deleting = false
         if c != " " && typed.last == " ", let r = Composer.words(typed).last { holdIfFixed(r) }
         if settings.learn && c != " " && typed.last == " ", let r = Composer.words(typed).last {
             learnSettle(r)
@@ -1150,17 +1161,30 @@ final class Typist {
 
     private func finishDeleted() {
         let deleted = learnDeleted, fixes = fixDeleted, of = stretchOf, first = stretchFirst, places = deletedPlaces
+        let back = against, firsts = delStretchFirst, going = deleting
         finish(keep: false)
         learnDeleted = deleted
         fixDeleted = fixes
         stretchOf = of
         stretchFirst = first
         deletedPlaces = places
+        delStretchFirst = firsts
+        deleting = going
+        against = back
         emptiedAt = keysIn
     }
 
     private func noteDeleted(from n: Int) {
-        for (i, r) in Composer.words(typed).enumerated() where r.upperBound > n { deletedPlaces.insert(i) }
+        if !deleting { delStretch += 1; deleting = true }
+        for (i, r) in Composer.words(typed).enumerated() where r.upperBound > n {
+            delStretchFirst[delStretch] = min(delStretchFirst[delStretch] ?? i, i)
+            if deletedPlaces[i] == nil {
+                deletedPlaces[i] = Deleted(shown: shownFor(r)?.shown ?? [], keys: Array(typed[r]), stretch: delStretch,
+                                           chosen: chosen.contains { $0.range == r } && !fromFinal.contains(wordID(r)))
+            } else {
+                deletedPlaces[i]?.stretch = delStretch
+            }
+        }
         guard settings.learn else { return }
         if deleteTop == nil { stretch += 1 }
         let top = max(deleteTop ?? typed.count, typed.count)
@@ -1183,18 +1207,32 @@ final class Typist {
 
     private func holdIfFixed(_ r: Range<Int>) {
         let place = Composer.words(typed).firstIndex(of: r)
-        let retyped = place.map { deletedPlaces.remove($0) != nil } ?? false
+        let was = place.flatMap { deletedPlaces.removeValue(forKey: $0) }
         let pinned = r.contains { pins[stamps[$0]] != nil }
-        if retyped || pinned { toHold.insert(wordID(r)) }
+        guard was != nil || pinned else { return }
+        if !pinned, let was, let place, !was.chosen, was.keys == Array(typed[r]), delStretchFirst[was.stretch] == place {
+            takenBack[wordID(r)] = (place, was.shown)
+        }
+        toHold.insert(wordID(r))
     }
 
     private func holdDue() {
         guard !toHold.isEmpty, !lastWasLate else { return }
         let due = toHold
         toHold = []
+        defer { for id in due { takenBack[id] = nil } }
         for r in Composer.words(typed) where r.lowerBound >= frozen && due.contains(wordID(r)) {
             let id = wordID(r)
             guard let p = shownFor(r), !p.shown.isEmpty else { continue }
+            if let back = takenBack[id], back.shown == p.shown {
+                let keys = Array(typed[r])
+                if !against.contains(where: { $0.place == back.place && $0.keys == keys && $0.text == p.shown }) {
+                    against.append((back.place, keys, p.shown))
+                }
+                if fromFinal.remove(id) != nil { chosen.removeAll { $0.range == r } }
+                onCount?("retyped-same-reading-open")
+                continue
+            }
             if chosen.contains(where: { $0.range == r && $0.text == p.shown }) && !fromFinal.contains(id) { continue }
             chosen.removeAll { $0.range.overlaps(r) }
             chosen.append((r, p.shown, keyForKey(r, p.shown)))
@@ -2450,9 +2488,18 @@ final class Typist {
         }
         let own = fieldText()
         let before = cs == 0 ? own?.before ?? [] : []
-        let req = DecodeRequest(context: before + screen[cs..<fs].map(Self.plain), typed: keys, fixed: fixed, slips: settings.slips,
+        var req = DecodeRequest(context: before + screen[cs..<fs].map(Self.plain), typed: keys, fixed: fixed, slips: settings.slips,
                                 split: asksSplit, run: runsEnded, recent: recent, exactShift: settings.exactShift, capsLock: caps,
                                 runOffset: f, fieldBefore: before.count, after: own?.after ?? [])
+        if !against.isEmpty {
+            let words = Composer.words(typed)
+            for a in against where a.place < words.count {
+                let r = words[a.place]
+                guard Array(typed[r]) == a.keys, let w = free.first(where: { $0.keys == r && $0.from == r.lowerBound && !$0.asText })
+                else { continue }
+                req.against.append(Against(at: w.at, text: String(a.text)))
+            }
+        }
         return Plan(request: req, frozen: f, pieces: pieces, free: free, stamps: stamps)
     }
 

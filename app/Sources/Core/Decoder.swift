@@ -14,6 +14,12 @@ struct DecodeRequest: Equatable {
     var runOffset = 0
     var fieldBefore = 0
     var after: [Character] = []
+    var against: [Against] = []
+}
+
+struct Against: Equatable {
+    var at: Range<Int>
+    var text: String
 }
 
 struct FinalWord: Equatable {
@@ -818,6 +824,7 @@ final class ServerDecoder: DecoderClient {
         b["run_offset"] = req.runOffset
         if req.fieldBefore > 0 { b["field_before"] = req.fieldBefore }
         if !req.after.isEmpty { b["after"] = String(req.after) }
+        if !req.against.isEmpty { b["against"] = req.against.map { [$0.at.lowerBound, $0.at.upperBound, $0.text] as [Any] } }
         return b
     }
 

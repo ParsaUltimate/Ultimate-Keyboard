@@ -1,4 +1,4 @@
-// The hosts of opened pages (none in this build: the watcher that would note them never starts).
+// The hosts of opened pages (none in Naimer Keyboard: the watcher that would note them never starts).
 import Foundation
 
 public enum PageHost {

@@ -1,5 +1,5 @@
-// A terminal's input box as a second source of truth. Not used in this build: no app is on its list and its reader
-// answers nothing.
+// A terminal's input box as a second source of truth. Naimer Keyboard does not use it: no app is on its list and its
+// reader answers nothing.
 import Foundation
 
 public enum TermBox {

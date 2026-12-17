@@ -658,6 +658,17 @@ class Live(SD.Search):
         a = self.after(S, sep)
         return max(S.pool, key=lambda h: h.b + self.lam * float(a[h.row]))
 
+    def word_end(self, S, sep):
+        hs = S.pool
+        if not hs:
+            return []
+        if sep in (' ', '\n'):
+            if not self.space:
+                return [0.0] * len(hs)
+            a = self.after(S, sep)
+            return [self.lam * float(a[h.row]) for h in hs]
+        return [math.log(max(1e-12, 1.0 - q + (self.pause_sent - 1.0) * p)) for q, p in zip(self._goes_on(S, hs), self._ends(S, hs))]
+
     def _ways(self, s, c):
         r = self._wc.get((s, c))
         if r is None:
@@ -881,8 +892,7 @@ class Live(SD.Search):
         done, (sep, cur) = ([w for w in ws[:-1] if w != ('', [])], ws[-1])
         if cur:
             S = self.state(done + [(sep, cur)])
-            ps = self._ends(S, S.pool)
-            out = [(h.text, h.b + math.log1p((self.pause_sent - 1.0) * p)) for h, p in zip(S.pool, ps)]
+            out = [(h.text, h.b + e) for h, e in zip(S.pool, self.word_end(S, ''))]
         elif done:
             S = self._onward(self.state(done), sep)
             a = self.after(S, sep) if self.space and sep in (' ', '\n') and (len(S.pool) > 1) else None

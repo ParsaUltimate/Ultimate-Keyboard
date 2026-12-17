@@ -14,7 +14,7 @@
 - Two items in `~/Library/LaunchAgents`, which macOS announces as background items (System Settings > General > Login Items): the app, started at login, and the hourly update check, which macOS may list as bash, the program that runs it.
 - If your `~/Applications`, `~/.local` or `~/.local/bin` lets its group or everyone write to it, the installer takes that away (from folders that are yours, not links), so that other accounts on this Mac cannot replace the app or the `naimer-keyboard` command.
 
-Run `./install.sh` again to check and repair an install.
+Run `./install.sh` again, or open Install Naimer Keyboard again, to check and repair an install.
 
 ## Uninstall
 

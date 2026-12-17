@@ -714,15 +714,27 @@ def line_class(L):
             if j >= len(ws) or not ws[j][1]:
                 return []
             S0 = self.state(ws[:j])
+            window = 14.0
             kept = (self.beam, self.inner, self.delta)
-            self.beam, self.inner, self.delta = (16, 48, 14.0)
+            cut = getattr(self, 'cut', None)
+            self.beam, self.inner, self.delta = (16, 48, window)
+            if cut is not None:
+                self.cut = window
             try:
                 S1 = self._read(S0, ws, j)
             finally:
                 self.beam, self.inner, self.delta = kept
+                if cut is not None:
+                    self.cut = cut
+            pool, end = (list(S1.pool), getattr(self, 'word_end', None))
+            if end is not None and pool:
+                e = end(S1, ws[j + 1][0] if j + 1 < len(ws) else '')
+                pool = sorted(zip(pool, e), key=lambda x: -(x[0].b + x[1]))
+                bar = pool[0][0].b + pool[0][1] - window
+                pool = [h for h, x in pool if h.b + x >= bar]
             heads = sorted({h.text for h in self._onward(S0, ws[j][0]).pool}, key=len, reverse=True)
             out = []
-            for h in S1.pool:
+            for h in pool:
                 head = next((t for t in heads if h.text.startswith(t)), '')
                 w = h.text[len(head):].lstrip(' \n')
                 if w and ' ' not in w and ('\n' not in w) and (w not in out) and (not edge_mark(ws[j][1], w)):
