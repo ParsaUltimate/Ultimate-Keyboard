@@ -24,6 +24,7 @@ struct TypistSettings {
     var exactShift = false
     var capsLockCapitals: Bool? = nil
     var learn = true
+    var wordDeleteByField = false
 }
 
 struct Part: Equatable {
@@ -169,7 +170,7 @@ final class Typist {
     private var heldPause: ([FinalWord], Plan)?
     var pauseWaits: Bool { heldPause != nil }
     private var adoptedShown = false
-    private var capsStamps: Set<Int> = []
+    private(set) var capsStamps: Set<Int> = []
     var capsLockCapitals: Bool { settings.capsLockCapitals ?? decoder.readsCapsLock }
     struct Waiting { var range: Range<Int>; var id: WordID; var since: TimeInterval }
     private(set) var waiting: [Waiting] = []
@@ -387,6 +388,11 @@ final class Typist {
             guard isComposing else { return .pass }
             if atWall {
                 onCount?("word-delete-at-space-passed")
+                endRun()
+                return .pass
+            }
+            if settings.wordDeleteByField && lastWordHasMark {
+                onCount?("word-delete-mark-passed")
                 endRun()
                 return .pass
             }
@@ -988,6 +994,17 @@ final class Typist {
             return .edit(deleteCount: n, text: "")
         }
         return sync()
+    }
+
+    private var lastWordHasMark: Bool {
+        var e = screen.count
+        while e > 0 && screen[e - 1] == " " { e -= 1 }
+        var b = e
+        while b > 0 && screen[b - 1] != " " { b -= 1 }
+        guard b < e else { return false }
+        let w = screen[b..<e], plain = { (c: Character) in c.isLetter || c.isNumber }
+        guard let last = w.lastIndex(where: plain) else { return true }
+        return w[..<last].contains { !plain($0) }
     }
 
     private func deleteWord() -> Outcome {
@@ -2245,9 +2262,15 @@ final class Typist {
             if ch.range == r { return false }
             for (i, c) in zip(ch.range, ch.text) where r.contains(i) { fixed[i - r.lowerBound] = String(c) }
         }
+        if capsWord(r), !chosen.contains(where: { $0.exact && $0.range.overlaps(r) }), !text.contains(where: \.isLowercase),
+           Self.exactCase(keys: keys, text: text.map { Character($0.lowercased()) }, shiftFirst: false) { return true }
         let shiftFirst = fixed.count == 1 && fixed[0].map(Self.isShiftSet) == true
         if (fixed.isEmpty || shiftFirst) && Self.exactCase(keys: keys, text: text, shiftFirst: shiftFirst) { return true }
         return Self.shiftKept(keys: keys, shifted: fixed, text: text, marks: true)
+    }
+
+    func capsWord(_ r: Range<Int>) -> Bool {
+        r.allSatisfy { capsStamps.contains(stamps[$0]) && allowed[$0] == Keys.capsColumns[typed[$0]] }
     }
 
     private func readsMore(_ text: [Character], than w0: [Character]) -> Bool {

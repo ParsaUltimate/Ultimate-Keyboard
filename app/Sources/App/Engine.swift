@@ -189,6 +189,7 @@ final class Engine {
         s.capsLockCapitals = d.object(forKey: "capsLockCapitals") == nil ? nil : d.bool(forKey: "capsLockCapitals")
         s.learn = d.object(forKey: "learnEvents") == nil || d.bool(forKey: "learnEvents")
         s.slips = d.bool(forKey: "slips")
+        s.wordDeleteByField = d.bool(forKey: "wordDeleteByField")
         s.exactShift = d.object(forKey: "exactShift") == nil || d.bool(forKey: "exactShift")
         resyncOn = d.object(forKey: "panelResync") == nil || d.bool(forKey: "panelResync")
         let fd = d.double(forKey: "finalDeadlineMs")

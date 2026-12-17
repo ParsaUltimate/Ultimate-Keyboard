@@ -24,7 +24,7 @@ It is for English text, on a Mac with Apple silicon and macOS 14 or later: see [
 - Recent words can still change as you type on.
 - If a word is wrong, press **both Shift keys** and let go at once: left one first for the next reading of the last word, right one first for the next reading of the whole line.
 - To type a letter exactly, press its own key (`e` for e).
-- Space, Return, Backspace, digits and the other signs work as normal.
+- Space, Return, Backspace, Caps Lock, digits and the other signs work as normal (Backspace with one exception, in [Typing](docs/TYPING.md)).
 
 ## Privacy
 
@@ -47,6 +47,7 @@ You need a Mac with Apple silicon (M1 or later), macOS 14 or later, the U.S. or 
 2. The installer opens System Settings. Turn on **Naimer Keyboard** in the list.
    - The page is Privacy & Security > Accessibility. It may be called Device Control and Data Access instead.
    - macOS may also show its own message that Naimer Keyboard "would like to control this Mac and access your data". It can open behind System Settings, and it can stay open after you turn the switch on.
+   - Soon after the installer ends, two notices saying that something "can run in the background" may come up over the switch and stay until closed: close them first, or the click opens Login Items & Extensions instead.
 3. Double-tap the right Option key. The menu bar shows **N…** while the model loads, then **N**.
 
 ## More

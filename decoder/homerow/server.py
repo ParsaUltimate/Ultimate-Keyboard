@@ -3,6 +3,7 @@
 """Naimer Keyboard decoder."""
 import argparse
 import bisect
+import copy
 import importlib
 import inspect
 import json
@@ -49,7 +50,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 from homerow import split as SPL
-from homerow.keymap import CANDIDATES, HOME_KEYS, KEY_OF, SHIFTED, encode
+from homerow.keymap import CANDIDATES, COLUMNS, HOME_KEYS, KEY_OF, SHIFTED, encode
 SHIFT_OF = {base: s for s, base in SHIFTED.items()}
 UNSHIFTED = {k: ''.join((c for c in cands if not (c.isupper() or c in SHIFTED))) for k, cands in CANDIDATES.items()}
 
@@ -228,7 +229,7 @@ def held(typed_w, text_w, fixed_w, exact):
 def _local(fixed, a, b):
     return {i - a: v for i, v in fixed.items() if a <= i < b}
 
-def check(typed, text, fixed, slips, continues, plain=None, exact=False, split=False):
+def check(typed, text, fixed, slips, continues, plain=None, exact=False, split=False, free=None):
     t_tok = tokens(typed)
     x_tok = tokens(text) if isinstance(text, str) else None
     if split and slips and (x_tok is not None):
@@ -246,7 +247,7 @@ def check(typed, text, fixed, slips, continues, plain=None, exact=False, split=F
             out.append(tw)
             continue
         fw = {i - a: v for i, v in items[bisect.bisect_left(at, a):bisect.bisect_left(at, a + len(tw))]}
-        if not word_ok(tw, xw, fw, slips, continues and a == 0, exact, split):
+        if not (free and free(a, a + len(tw))) and (not word_ok(tw, xw, fw, slips, continues and a == 0, exact, split)):
             if plain is not None:
                 if other is None:
                     p = plain()
@@ -257,6 +258,53 @@ def check(typed, text, fixed, slips, continues, plain=None, exact=False, split=F
             xw = xw if word_ok(tw, xw, fw, False, True, exact) else held(tw, xw, fw, exact)
         out.append(xw)
     return ''.join(out)
+UP = str.maketrans('abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')
+LOW = str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')
+
+def caps_set(k):
+    return {c.upper() for c in COLUMNS[k]}
+
+def uncapped(r, shade=None):
+    ctx = r.context
+    if shade is not None and shade[0] == r.run:
+        n = len(ctx) if shade[1].startswith(ctx) else len(shade[1]) if ctx.startswith(shade[1]) else 0
+        ctx = shade[2][:n] + ctx[n:]
+    fixed, U, W = (dict(r.fixed), set(), set(r.caps or ()))
+    for a, w, sp in tokens(r.typed) if W else ():
+        for i in range(a, a + len(w)) if not sp and (not W.isdisjoint(range(a, a + len(w)))) else ():
+            v = fixed.get(i)
+            if i in W and (v is None or set(v) == caps_set(r.typed[i])):
+                fixed.pop(i, None)
+                U.add(i)
+            elif v is not None and len(v) == 1 and ('A' <= v <= 'Z'):
+                fixed[i] = v.lower()
+                U.add(i)
+                W.add(i)
+    if ctx == r.context and (not W):
+        return (r, U, W)
+    u = copy.copy(r)
+    u.context, u.fixed, u.caps = (ctx, fixed, None)
+    return (u, U, W)
+
+def recase(typed, text, U, W, table, at=0):
+    if not U or not isinstance(text, str):
+        return text
+    t_tok = tokens(typed)
+    x_tok = paired(t_tok, tokens(text))
+    if not same_spaces(t_tok, x_tok):
+        return text
+    out = []
+    for (a, tw, sp), (_, xw, _) in zip(t_tok, x_tok):
+        a += at
+        if not sp and len(xw) == len(tw):
+            xw = ''.join((c.translate(table) if a + j in U else c for j, c in enumerate(xw)))
+        elif not sp and all((a + j in W for j, k in enumerate(tw) if k in HOME_KEYS)):
+            xw = xw.translate(table)
+        out.append(xw)
+    return ''.join(out)
+
+def caps_free(r, a, b):
+    return bool(r.caps_slips and r.exact_shift and r.caps) and (not (r.continues and a == 0)) and all((i in r.caps and set(r.fixed.get(i, '')) == caps_set(r.typed[i]) for i in range(a, b)))
 
 def _sentence_start(context, i):
     j = i
@@ -324,6 +372,7 @@ class Request:
         app = req.get('context_app')
         self.context_app = app if isinstance(app, str) else None
         self.caps = caps_positions(req.get('caps'), typed)
+        self.caps_slips = bool(req.get('caps_slips'))
         t = req.get('key_t')
         self.key_t = float(t) if isinstance(t, (int, float)) and (not isinstance(t, bool)) else None
         self.run = run
@@ -355,6 +404,8 @@ class Decoder:
         self.takes_fixed = 'fixed' in self.dec_params
         self.takes_live = 'live' in self.dec_params
         self._recent = None
+        self.shade = None
+        self.last = None
 
     def recent(self, recent):
         if recent is None:
@@ -373,12 +424,20 @@ class Decoder:
 
     def request(self, req):
         self.sites(req)
-        return Request(req, self.recent(req.get('recent')))
+        r = Request(req, self.recent(req.get('recent')))
+        if 'caps' not in self.dec_params:
+            r.caps = None
+        return r
 
     def learn(self, text, corrected, ended=True):
         fn = getattr(self.mod, 'learn', None)
         if fn is None:
             return []
+        s = self.shade
+        if s is not None and s[1].startswith(text) and (s[2][:len(text)] != text):
+            low, was = (s[2][:len(text)].split(), text.split())
+            corrected = [(c[0], c[1].translate(LOW)) if isinstance(c, tuple) and low[c[0]] != was[c[0]] else c for c in corrected]
+            text = s[2][:len(text)]
         if 'ended' in _params(fn):
             return list(fn(text, corrected, ended=ended) or [])
         return list(fn(text, corrected) or []) if ended else []
@@ -457,17 +516,39 @@ class Decoder:
                 else:
                     fn(r.recent, r.run, r.context_kind, r.context_app)
             return ''
-        if r.slips:
+        u, U, W = uncapped(r, self.shade)
+        self.last = (r, U, W)
+        if u is r:
+            if self.shade is not None and self.shade[0] != r.run:
+                self.shade = None
+            return self._decode(r, r.slips)
+        text = check(r.typed, recase(r.typed, self._decode(u, u.slips), U, W, UP), r.fixed, r.slips, r.continues, lambda: recase(r.typed, self._raw(u, False), U, W, UP), r.exact_shift, r.split, lambda a, b: caps_free(r, a, b))
+        self.shade = (r.run, r.context + text, u.context + recase(r.typed, text, U, W, LOW))
+        return text
+
+    def _decode(self, r, slips):
+        if slips:
             return check(r.typed, self._raw(r, True), r.fixed, True, r.continues, lambda: self._raw(r, False), exact=r.exact_shift, split=r.split)
         return check(r.typed, self._raw(r, False), r.fixed, False, r.continues, exact=r.exact_shift)
+
+    def capped(self, w):
+        r, U, W = self.last or (None, (), ())
+        if not w or not U:
+            return w
+        a, b, x = w
+        x = recase(r.typed[a:b], x, U, W, UP, a)
+        ok = caps_free(r, a, b) or word_ok(r.typed[a:b], x, _local(r.fixed, a, b), r.slips, r.continues and a == 0, r.exact_shift, r.split)
+        return [a, b, x] if ok else []
 
     def next_lines(self, r, shown):
         fn = getattr(self.mod, 'next_lines', None)
         if fn is None:
             return None
         params = _params(fn)
-        typed, fixed, _, kw = self._frame(r, params, r.slips)
-        return self._call(fn, params, typed, fixed, kw, shown)
+        u, U, W = uncapped(r, self.shade)
+        typed, fixed, _, kw = self._frame(u, params, r.slips)
+        out = self._call(fn, params, typed, fixed, kw, recase(r.typed, shown, U, W, LOW))
+        return [(g, [(a, b, recase(r.typed[a:b], x, U, W, UP, a)) for a, b, x in ws]) for g, ws in out] if U and out else out
 
     def alternatives(self, r, start, end, n):
         start, end = (max(0, start), min(len(r.typed), end))
@@ -485,8 +566,9 @@ class Decoder:
             if word < len(toks):
                 out.append(toks[word][1])
         found = []
+        u, U, W = uncapped(r, self.shade)
         if self.alt is not None:
-            text, fixed, window, kw = self._frame(r, self.alt_params, slips)
+            text, fixed, window, kw = self._frame(u, self.alt_params, slips)
             off = len(window)
             try:
                 found = self._call(self.alt, self.alt_params, text, fixed, kw, start + off, end + off, n + 1)
@@ -496,10 +578,17 @@ class Decoder:
         elif word is None:
             found = [self.decode(r)[start:end]]
         continues = r.continues and start == 0
+        fu, free = (_local(u.fixed, start, end), word is not None and caps_free(r, start, end))
         for x in found:
             if not isinstance(x, str):
                 continue
-            if not word_ok(tw, x, fw, slips, continues, r.exact_shift, r.split):
+            if U:
+                if not word_ok(tw, x, fu, slips, continues, r.exact_shift, r.split):
+                    if len(x) != len(tw):
+                        continue
+                    x = held(tw, x, fu, r.exact_shift)
+                x = recase(tw, x, U, W, UP, start)
+            if not free and (not word_ok(tw, x, fw, slips, continues, r.exact_shift, r.split)):
                 if len(x) != len(tw):
                     continue
                 x = held(tw, x, fw, r.exact_shift)
@@ -621,7 +710,7 @@ def run_next_reply(dec, req, finals=None):
     n = max(1, min(RUN_NEXT_MAX, n)) if isinstance(n, int) and (not isinstance(n, bool)) else RUN_NEXT_MAX
     changes = []
     for gap, ws in dec.next_lines(r, shown_text) or ():
-        if len(changes) < n and all(((a, b) not in pinned and (not (r.continues and a == 0)) and (' ' not in x) and word_ok(r.typed[a:b], x, _local(r.fixed, a, b), r.slips, False, r.exact_shift) for a, b, x in ws)):
+        if len(changes) < n and all(((a, b) not in pinned and (not (r.continues and a == 0)) and (' ' not in x) and (caps_free(r, a, b) or word_ok(r.typed[a:b], x, _local(r.fixed, a, b), r.slips, False, r.exact_shift)) for a, b, x in ws)):
             changes.append({'start': ws[0][0], 'end': ws[0][1], 'text': ws[0][2], 'gap': round(gap, 3), 'words': [list(x) for x in ws]})
     return {'id': rid, 'changes': changes}
 
@@ -655,7 +744,7 @@ def serve(dec, proto, fd=0, finals=None):
                     more = False
                 if asked is not None:
                     try:
-                        w = paused()
+                        w = dec.capped(paused())
                     except Exception:
                         w = []
                     if w is not None:

@@ -814,6 +814,7 @@ final class ServerDecoder: DecoderClient {
         if req.slips && req.exactShift { b["shift_slips"] = true }
         if req.slips && req.exactShift { b["mark_slips"] = true }
         if !req.capsLock.isEmpty { b["caps"] = req.capsLock }
+        if !req.capsLock.isEmpty && req.slips && req.exactShift { b["caps_slips"] = true }
         b["run_offset"] = req.runOffset
         if req.fieldBefore > 0 { b["field_before"] = req.fieldBefore }
         if !req.after.isEmpty { b["after"] = String(req.after) }
