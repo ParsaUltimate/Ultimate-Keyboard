@@ -10,7 +10,9 @@ ghd ajkdk gflsh fls jjj;s lfdf ghd laah dlg
 the quick brown fox jumps over the lazy dog
 ```
 
-It is for English text, on a Mac with Apple silicon and macOS 14 or later: see [Install](#install).
+It is for English text, on a Mac with Apple silicon and macOS 14 or later.
+
+**[Download the installer](https://github.com/jackn11/naimer-keyboard/releases/download/installer/Naimer-Keyboard-Installer.dmg)**, then follow [Install](#install).
 
 ## How to type
 
@@ -34,6 +36,15 @@ Nothing you type leaves your Mac ([details](PRIVACY.md)).
 
 You need a Mac with Apple silicon (M1 or later), macOS 14 or later, the U.S. or ABC keyboard layout and about 3 GB of free disk space ([details](docs/INSTALL.md#what-it-needs)).
 
+### Easy install
+
+1. [Download the installer](https://github.com/jackn11/naimer-keyboard/releases/download/installer/Naimer-Keyboard-Installer.dmg). If Safari asks whether to allow downloads from release-assets.githubusercontent.com, click **Allow**. Open the downloaded file, then open **Install Naimer Keyboard** in it.
+2. The first time, macOS refuses to open it, because it is not notarized by Apple: go to System Settings > Privacy & Security, scroll to the bottom, click **Open Anyway** next to Install Naimer Keyboard, then **Open Anyway** again and enter your Mac password. The installer then starts by itself.
+3. It installs Naimer Keyboard, as the Terminal install below does, and shows how far it has got. The model is 1.3 GB, so this takes a few minutes.
+4. It then opens System Settings: turn on **Naimer Keyboard** in the list (macOS may ask for your password; step 2 of the Terminal install has the details). The installer says when it is done.
+5. Double-tap the right Option key. The menu bar shows **N…** while the model loads, then **N**.
+
+### Install in Terminal
 
 1. In Terminal, run:
 

@@ -23,3 +23,5 @@ naimer-keyboard uninstall
 ```
 
 This removes the app, the model, what it learned, the logs and the settings. If the install stopped before it finished, `./scripts/uninstall.sh` in the folder you cloned does the same.
+
+If you installed with Install Naimer Keyboard and `~/.local/bin` is not on your PATH, run it in Terminal as `~/.local/bin/naimer-keyboard uninstall`.
