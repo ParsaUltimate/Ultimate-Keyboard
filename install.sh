@@ -73,7 +73,7 @@ if [[ $("$EXE" --permission 2>/dev/null) != trusted ]]; then
     "$EXE" --request-access >/dev/null 2>&1 || true
     open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" || true
     say ""
-    say "One step left: in System Settings > Privacy & Security > Accessibility, turn on Naimer Keyboard."
+    say "One step left: in System Settings > Privacy & Security > Accessibility (the page may be called Device Control and Data Access), turn on Naimer Keyboard."
 fi
 say ""
 say "Installed. Double-tap the right Option key to switch the keyboard on or off (an N shows in the menu bar while it is on, N… while the model loads)."

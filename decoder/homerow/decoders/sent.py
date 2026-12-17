@@ -928,6 +928,7 @@ def next_lines(typed, shown, fixed=None, slips=False, live=False, recent=None, e
     keys, now = (words(r.typed), words_for(r.typed, shown[at:]))
     lk, lt, _ = _lead(r)
     lines = _engine.finished(lk, lt, r.codes) if len(now) == len(keys) else []
+    put_in = getattr(_engine, 'edge_mark', None)
     out = {}
     for text, score in lines:
         if caps:
@@ -940,7 +941,7 @@ def next_lines(typed, shown, fixed=None, slips=False, live=False, recent=None, e
             if new != old:
                 change.append((a, b, new))
             a = b
-        if change:
+        if change and (not (put_in is not None and any((put_in(r.codes[a - n:b - n], new) for a, b, new in change)))):
             out.setdefault(tuple(change), lines[0][1] - score)
     return [(gap, list(change)) for change, gap in out.items()]
 

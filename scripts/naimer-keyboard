@@ -41,7 +41,7 @@ case "${1:-status}" in
             say "Keyboard: $(app_status)"
             perm=$("$EXE" --permission 2>/dev/null || echo unknown)
             [[ $perm == trusted ]] && perm=allowed
-            [[ $perm == "not trusted" ]] && perm="not allowed: turn on Naimer Keyboard in System Settings > Privacy & Security > Accessibility"
+            [[ $perm == "not trusted" ]] && perm="not allowed: turn on Naimer Keyboard in System Settings > Privacy & Security > Accessibility (the page may be called Device Control and Data Access)"
         fi
         say "Version: $(basename "$(readlink "$SUPPORT/rt/current" 2>/dev/null || echo none)")"
         say "Accessibility: $perm"
@@ -67,7 +67,7 @@ case "${1:-status}" in
             say on; exit 0
         fi
         if [[ $("$EXE" --permission 2>/dev/null) != trusted ]]; then
-            die "The keyboard cannot switch on without the Accessibility permission: in System Settings > Privacy & Security > Accessibility, turn on Naimer Keyboard, then run $(naimer_cmd) on again"
+            die "The keyboard cannot switch on without the Accessibility permission: in System Settings > Privacy & Security > Accessibility (the page may be called Device Control and Data Access), turn on Naimer Keyboard, then run $(naimer_cmd) on again"
         fi
         die "The keyboard did not switch on; $(naimer_cmd) logs shows the app's last events" ;;
     off) if app_running; then "$EXE" --off; else say off; fi ;;

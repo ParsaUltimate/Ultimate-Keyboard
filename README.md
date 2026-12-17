@@ -42,7 +42,7 @@ You need a Mac with Apple silicon (M1 or later), macOS 14 or later, the U.S. or 
    ```
 
    If macOS offers to install the command line developer tools, accept, and run the commands again. Its window can open behind Terminal, with only an icon in the Dock.
-2. The installer opens System Settings at Privacy & Security > Accessibility (the page may be called Device Control and Data Access): turn on **Naimer Keyboard** there.
+2. The installer opens System Settings at Privacy & Security > Accessibility (the page may be called Device Control and Data Access): turn on **Naimer Keyboard** there. macOS's own message that Naimer Keyboard "would like to control this Mac and access your data" can open behind System Settings, and stay open after you have turned it on.
 3. Double-tap the right Option key. The menu bar shows **N…** while the model loads, then **N**.
 
 ## Details
@@ -54,7 +54,7 @@ You need a Mac with Apple silicon (M1 or later), macOS 14 or later, the U.S. or 
 - Press both Shift keys again for the reading after that. To go back, keep the Shift key you pressed first down and tap the other one twice quickly. Words you have already corrected stay as they are.
 - To change an earlier word, **hold both Shift keys and type that word's keys again**: it changes to its next reading when you let go, or at Space or Return. Escape, before that, leaves it as it was. It reaches back about 100 characters (400 in a terminal app).
 - The keyboard is off after every login until you double-tap. Without a right Option key (or with it remapped, by Karabiner for example), use `naimer-keyboard on` and `naimer-keyboard off`.
-- The model loads when you first switch the keyboard on after an install, a login or an update: 2 to 7 seconds on an M5 Max in the tests, longer on an older Mac. After that, switching off and on is immediate.
+- The model loads when you first switch the keyboard on after an install, a login or an update: 2 to 7 seconds on an M5 Max and 7 to 8 seconds on an M2 in the tests, longer on an older Mac. After that, switching off and on is immediate.
 
 ### What it needs
 
@@ -66,7 +66,7 @@ You need a Mac with Apple silicon (M1 or later), macOS 14 or later, the U.S. or 
 
 ### Accuracy and speed
 
-On 600 messages it was never tuned on (300 sentences from the Aalto typing study and 300 Reddit comments, replayed key by key with slips real people made on ordinary keyboards), 28 of 1,000 words were wrong on screen just after their space. 469 of the 600 messages were fully right with a short pause before Return, 463 with Return pressed straight away.
+On 600 messages it was never tuned on (300 sentences from the Aalto typing study and 300 Reddit comments, replayed key by key with slips real people made on ordinary keyboards), 28 of 1,000 words were wrong on screen just after their space. 470 of the 600 messages were fully right with a short pause before Return, 463 with Return pressed straight away.
 
 Measured: on an M5 Max 95% of keys show within 23 ms, on an M2 95% within 89 ms. Not measured on an M1 but calculated, slowing the M5 Max down to an M1's speed: 95% within about 0.12 s.
 

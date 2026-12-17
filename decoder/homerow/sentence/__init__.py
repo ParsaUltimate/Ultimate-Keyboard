@@ -570,6 +570,9 @@ class Engine:
         text = self._standing(text)
         return [(t[len(text):], b) for t, b in self.live.finished(list(keys) + list(codes)) if t.startswith(text)]
 
+    def edge_mark(self, codes, w):
+        return edge_mark(codes, w)
+
     def idle(self):
         f = getattr(self.live, 'idle', None)
         if self.lwant is not None and self._lead_idle():
@@ -636,6 +639,43 @@ def standing(text, known):
         out.append(t if t in (' ', '\n') or known(t) is not None else '?')
     return ''.join(out)
 
+def edge_mark(keys, w):
+    from homerow.sentence import search as SD
+    a = next((i for i, c in enumerate(w) if c.isalnum()), len(w))
+    b = len(w) - next((i for i, c in enumerate(reversed(w)) if c.isalnum()), len(w))
+    edge = [p for p in range(len(w)) if p < a or p >= b]
+    code = SD.code_of(w) if edge else None
+    if code is None:
+        return False
+    most = SD.SLIP_MAX_DISTANCE + 2
+    keys, code = (bytes(keys), code.translate(SD.COLS))
+    if max(keys, default=0) < SD.KNOWN:
+        it = keys.translate(SD.COLS)
+        slips = lambda c, x: SD._osa(it, c, most)
+    else:
+        slips = lambda c, x: _slips(SD, keys, c, x, most)
+    d = slips(code, w)
+    return 0 < d <= most and any((slips(code[:p] + code[p + 1:], w[:p] + w[p + 1:]) < d for p in edge))
+
+def _slips(SD, keys, code, w, most):
+    own = [chr(k - SD.KNOWN + 32) if k >= SD.KNOWN else None for k in keys]
+    it = keys.translate(SD.UNKNOWN).translate(SD.COLS)
+    m, big = (len(code), most + 1)
+    before, prev = (None, [min(j, big) for j in range(m + 1)])
+    for i in range(1, len(it) + 1):
+        c = own[i - 1]
+        cur = [big if c is not None else min(prev[0] + 1, big)] + [big] * m
+        for j in range(1, m + 1):
+            if c is not None:
+                v = prev[j - 1] if w[j - 1] == c else big
+            else:
+                v = min(prev[j] + 1, prev[j - 1] + (code[j - 1] != it[i - 1]))
+                if i > 1 and j > 1 and (own[i - 2] is None) and (it[i - 1] == code[j - 2]) and (it[i - 2] == code[j - 1]):
+                    v = min(v, before[j - 2] + 1)
+            cur[j] = min(v, cur[j - 1] + 1, big)
+        before, prev = (prev, cur)
+    return prev[m]
+
 def line_class(L):
 
     def agrees(t, text):
@@ -685,7 +725,7 @@ def line_class(L):
             for h in S1.pool:
                 head = next((t for t in heads if h.text.startswith(t)), '')
                 w = h.text[len(head):].lstrip(' \n')
-                if w and ' ' not in w and ('\n' not in w) and (w not in out):
+                if w and ' ' not in w and ('\n' not in w) and (w not in out) and (not edge_mark(ws[j][1], w)):
                     out.append(w)
             return out[:n]
     return Line
