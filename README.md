@@ -42,7 +42,9 @@ You need a Mac with Apple silicon (M1 or later), macOS 14 or later, the U.S. or 
    ```
 
    If macOS offers to install the command line developer tools, accept, and run the commands again. Its window can open behind Terminal, with only an icon in the Dock.
-2. The installer opens System Settings at Privacy & Security > Accessibility (the page may be called Device Control and Data Access): turn on **Naimer Keyboard** there. macOS's own message that Naimer Keyboard "would like to control this Mac and access your data" can open behind System Settings, and stay open after you have turned it on.
+2. The installer opens System Settings. Turn on **Naimer Keyboard** in the list.
+   - The page is Privacy & Security > Accessibility. It may be called Device Control and Data Access instead.
+   - macOS may also show its own message that Naimer Keyboard "would like to control this Mac and access your data". It can open behind System Settings, and it can stay open after you turn the switch on.
 3. Double-tap the right Option key. The menu bar shows **N…** while the model loads, then **N**.
 
 ## Details
