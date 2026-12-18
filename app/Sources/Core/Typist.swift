@@ -525,7 +525,7 @@ final class Typist {
         let limit = min(typed.count - ownFrom, text.count - n, screen.count - n)
         var tail = 0
         while tail < limit, text[text.count - 1 - tail] == screen[screen.count - 1 - tail],
-              screen[screen.count - 1 - tail] == own(typed.count - 1 - tail) {
+              screen[screen.count - 1 - tail] == echo(typed.count - 1 - tail) {
             tail += 1
         }
         let tailKeys = Array(typed[(typed.count - tail)...])
@@ -2562,6 +2562,13 @@ final class Typist {
 
     private func own(_ i: Int) -> Character { hold(allowed[i]?.first ?? Keys.own(typed[i]), at: i) }
 
+    private func echo(_ i: Int) -> Character {
+        let c = own(i)
+        guard !c.isLetter, !c.isNumber, !chosen.contains(where: { $0.exact && $0.range.contains(i) }) else { return c }
+        if let a = allowed[i], a.count < 2 { return c }
+        return (allowed[i] ?? Keys.columns[typed[i]])?.first(where: { $0.isLetter }) ?? c
+    }
+
     private func fromDecoder(_ o: [Character], _ r: Range<Int>, _ a: Int) -> Part? {
         let free = a..<r.upperBound
         if keyForKey(free, o) { return Part(keys: free, shown: o, whole: false) }
@@ -2575,12 +2582,12 @@ final class Typist {
     private func lateShown(_ r: Range<Int>) -> Part {
         if let p = shownFor(r) { return p }
         if let q = parts.first(where: { $0.keys.lowerBound == r.lowerBound }), q.keys.upperBound < r.upperBound {
-            let added = q.keys.upperBound..<r.upperBound, shown = q.shown + added.map { own($0) }
+            let added = q.keys.upperBound..<r.upperBound, shown = q.shown + added.map { echo($0) }
             if !q.whole || (!hasFixed(added) && r.count <= 40) || slipReading(r, shown) {
                 return Part(keys: r, shown: shown, whole: q.whole)
             }
         }
-        return Part(keys: r, shown: r.map { own($0) }, whole: false)
+        return Part(keys: r, shown: r.map { echo($0) }, whole: false)
     }
 
     private func build(_ plan: Plan, _ out: [[Character]]?) -> [Part]? {
