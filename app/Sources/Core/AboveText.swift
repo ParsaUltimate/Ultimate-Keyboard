@@ -1007,16 +1007,39 @@ public final class AXAboveNode: AboveNode {
     }
 
     public static func writing(_ element: AXUIElement, wait: TimeInterval) -> Bool? {
+        let until = ProcessInfo.processInfo.systemUptime + wait
         AXUIElementSetMessagingTimeout(element, Float(wait))
         var w: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXWindowAttribute as CFString, &w) == .success, let w,
-              CFGetTypeID(w) == AXUIElementGetTypeID() else { return nil }
-        let window = w as! AXUIElement
-        AXUIElementSetMessagingTimeout(window, Float(wait))
-        var t: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &t) == .success,
-              let title = t as? String else { return nil }
-        return FrontGate.writing.contains { title.hasPrefix($0) }
+              CFGetTypeID(w) == AXUIElementGetTypeID(),
+              let id = documentId(ofWindow: w as! AXUIElement, until: until), !id.isEmpty else { return nil }
+        return id == FrontGate.writingId
+    }
+
+    public static func documentId(ofWindow window: AXUIElement, until: TimeInterval) -> String? {
+        func left() -> Float? {
+            let s = until - ProcessInfo.processInfo.systemUptime
+            return s >= 0.001 ? Float(s) : nil
+        }
+        guard let t = left() else { return nil }
+        AXUIElementSetMessagingTimeout(window, t)
+        var kids: CFTypeRef?
+        let e = AXUIElementCopyAttributeValue(window, kAXChildrenAttribute as CFString, &kids)
+        if e == .cannotComplete { return nil }
+        var children: [AnyObject] = []
+        if e == .success, let all = kids as? [AnyObject] {
+            children = all.prefix(FrontGate.childrenAsked).filter { CFGetTypeID($0) == AXUIElementGetTypeID() }
+        }
+        return FrontGate.documentId(of: children) { kid in
+            guard let t = left() else { return .late }
+            let child = kid as! AXUIElement
+            AXUIElementSetMessagingTimeout(child, t)
+            var id: CFTypeRef?
+            let e = AXUIElementCopyAttributeValue(child, "AXDOMIdentifier" as CFString, &id)
+            if e == .cannotComplete { return .late }
+            guard e == .success, let s = id as? String else { return .without }
+            return .id(s)
+        }
     }
 
     public func same(as other: AboveNode) -> Bool {

@@ -71,17 +71,21 @@ final class Engine {
     static let scrollQuiet: TimeInterval = 0.4
     private var aboveSent = false
     private var abovePace = AbovePace()
-    private let frontGate = FrontGate(focusedTitle: { pid in
+    private let frontGate = FrontGate(windowId: { pid in
+        let until = ProcessInfo.processInfo.systemUptime + 0.05
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.05)
         var v: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &v) == .success, let w = v,
-              CFGetTypeID(w) == AXUIElementGetTypeID() else { return nil }
-        let window = w as! AXUIElement
-        AXUIElementSetMessagingTimeout(window, 0.05)
-        var t: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &t) == .success else { return nil }
-        return t as? String
+        let e = AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &v)
+        guard e == .success, let w = v, CFGetTypeID(w) == AXUIElementGetTypeID() else {
+            return e == .cannotComplete ? nil : ""
+        }
+        return AXAboveNode.documentId(ofWindow: w as! AXUIElement, until: until)
+    }, askRole: { pid in
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.05)
+        var role: CFTypeRef?
+        return AXUIElementCopyAttributeValue(app, kAXRoleAttribute as CFString, &role) == .success
     })
     private var appOfPid: [pid_t: String] = [:]
     private let focus = FocusKind()
@@ -366,7 +370,7 @@ final class Engine {
         let (atOn, pingMs) = decoder.ensure(Engine.decoderConfig())
         Log.event("decoder-at-on", [("kept", atOn == .kept || atOn == .stillLoading ? 1 : 0), ("why", Double(atOn.rawValue)),
                                     ("ping_ms", pingMs), ("off_s", offFor), ("learn_kept", Double(decoder.learnKeptCount))])
-        let t = KeyTap(onKey: { [weak self] k in self?.key(k) ?? .pass },
+        let t = KeyTap(onKey: { [weak self] k in self.map { e in e.frontGate.event { e.key(k) } } ?? .pass },
                        onBreak: { [weak self] reason in self?.breakRun(reason) })
         t.onKeyUp = { [weak self] code, time in self?.keyUp(code, at: time) }
         CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)

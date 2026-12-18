@@ -31,13 +31,34 @@ final class FrontGate {
         return w
     }
 
-    static let guarded: Set<String> = ["org.mozilla.thunderbird"]
-    static let writing = ["Write:"]
+    static let guarded: Set<String> = ["org.mozilla.thunderbird", "org.mozilla.thunderbirdbeta",
+                                       "org.mozilla.thunderbird-daily", "eu.betterbird.betterbird"]
+    static let writingId = "msgcomposeWindow"
     static let retry: TimeInterval = 0.5
+    static let childrenAsked = 4
 
-    private let focusedTitle: (Int32) -> String?
+    enum ChildId: Equatable { case id(String), without, late }
+
+    static func documentId<Child>(of children: [Child], ask: (Child) -> ChildId) -> String? {
+        for child in children.prefix(childrenAsked) {
+            switch ask(child) {
+            case .id(let id): return id
+            case .without: continue
+            case .late: return nil
+            }
+        }
+        return ""
+    }
+
+    private let windowId: (Int32) -> String?
+    private let askRole: ((Int32) -> Bool)?
     private let clock: () -> TimeInterval
-    private var known: (pid: Int32, window: Int, writing: Bool?, at: TimeInterval)?
+    private var known: (pid: Int32, window: Int, writing: Bool, since: TimeInterval, last: TimeInterval)?
+    private var failed: (pid: Int32, at: TimeInterval)?
+    private var inEvent = false
+    private var eventRead: (pid: Int32, window: Int?, writing: Bool?)?
+    private var wakes: (pid: Int32, wake: GeckoWake)?
+    private var windowUnread = false
     private(set) var reads = 0
     private(set) var runFront: Front?
     private var runAt: TimeInterval = 0
@@ -57,34 +78,84 @@ final class FrontGate {
     var keepOnFocus = true
     var focusedApp: () -> Int32? = { nil }
 
-    init(focusedTitle: @escaping (Int32) -> String?,
+    init(windowId: @escaping (Int32) -> String?, askRole: ((Int32) -> Bool)? = nil,
          clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
-        self.focusedTitle = focusedTitle
+        self.windowId = windowId
+        self.askRole = askRole
         self.clock = clock
     }
 
     static func isGuarded(_ app: String?) -> Bool { app.map { guarded.contains($0) } ?? false }
 
+    func event<T>(_ body: () -> T) -> T {
+        let outer = inEvent
+        if !outer { (inEvent, eventRead) = (true, nil) }
+        defer { if !outer { (inEvent, eventRead) = (false, nil) } }
+        return body()
+    }
+
     func allows(_ f: Front) -> Bool {
+        windowUnread = false
         if f.panel { return true }
         if focusDormant(f) { return false }
         if !Self.isGuarded(f.app) { return true }
         guard f.pid > 0 else { return false }
-        let now = clock()
-        if let k = known, k.pid == f.pid, let w = f.window, k.window == w {
-            if let ok = k.writing { return ok }
-            if now - k.at < Self.retry { return false }
+        let ok: Bool?
+        if let e = eventRead, e.pid == f.pid, e.window == f.window {
+            ok = e.writing
+        } else {
+            ok = writes(f)
+            if inEvent { eventRead = (f.pid, f.window, ok) }
         }
-        reads += 1
-        onCount?("gate-title-read")
-        let ok = focusedTitle(f.pid).map { t in Self.writing.contains { t.hasPrefix($0) } }
-        if ok == nil { onCount?("gate-title-unreadable") }
-        known = f.window.map { (f.pid, $0, ok, now) }
+        windowUnread = ok == nil
         return ok ?? false
     }
 
+    private func writes(_ f: Front) -> Bool? {
+        let now = clock()
+        if let x = failed, x.pid == f.pid, now - x.at < Self.retry { return kept(f) }
+        failed = nil
+        reads += 1
+        onCount?("gate-window-id-read")
+        guard let id = windowId(f.pid) else {
+            onCount?("gate-window-id-unreadable")
+            failed = (f.pid, now)
+            return kept(f)
+        }
+        if id.isEmpty {
+            onCount?("gate-window-id-none")
+            known = nil
+            wake(f.pid, now: now)
+            return nil
+        }
+        let writing = id == Self.writingId
+        if wakes?.pid == f.pid { wakes?.wake.read() }
+        if let k = known, k.pid == f.pid, k.window == f.window, k.writing == writing {
+            known?.last = now
+        } else {
+            known = f.window.map { (f.pid, $0, writing, now, now) }
+        }
+        return writing
+    }
+
+    private func kept(_ f: Front) -> Bool? {
+        guard let k = known, k.pid == f.pid, k.window == f.window, k.last - k.since >= Self.retry else { return nil }
+        onCount?(k.writing ? "gate-window-kept-writing" : "gate-window-kept-other")
+        return k.writing
+    }
+
+    private func wake(_ pid: Int32, now: TimeInterval) {
+        guard let askRole else { return }
+        var w = wakes.flatMap { $0.pid == pid ? $0.wake : nil } ?? GeckoWake()
+        guard w.due(silent: true, now: now) else { return }
+        let answered = askRole(pid)
+        w.asked(answered: answered, now: now)
+        wakes = (pid, w)
+        onCount?(answered ? "gate-role-asked" : "gate-role-ask-failed")
+    }
+
     func takes(_ f: Front, _ typist: Typist) -> Bool {
-        let ok = allows(f)
+        let ok = allows(f), unread = windowUnread
         if !f.panel {
             if let fo = focus, fo.pid == f.pid, let t = fo.text {
                 onCount?(t ? "focus-text" : ok ? "focus-not-text-active" : "focus-dormant-role-\(fo.role ?? "none")")
@@ -101,6 +172,7 @@ final class FrontGate {
             onCount?("run-ended-dormant")
             typist.endRun()
         }
+        if unread { onCount?("dormant-key-window-unread") }
         onCount?("dormant-key")
         return false
     }
